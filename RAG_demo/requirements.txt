@@ -1,0 +1,5 @@
+chromadb>=0.5.10
+sentence-transformers>=3.3.0
+openai>=1.50.0
+gradio>=6.0.0
+pypdf>=4.0.0

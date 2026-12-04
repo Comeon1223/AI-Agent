@@ -1,0 +1,70 @@
+{
+  "updated_at": "2026-12-01T14:50:54",
+  "messages": [
+    {
+      "role": "user",
+      "content": "我叫小明。3公斤苹果和2公斤香蕉一共多少钱？"
+    },
+    {
+      "role": "assistant",
+      "content": "小明，3公斤苹果和2公斤香蕉一共 **42 元**（苹果 3×10=30 元，香蕉 2×6=12 元）。"
+    },
+    {
+      "role": "user",
+      "content": "我叫什么名字？"
+    },
+    {
+      "role": "assistant",
+      "content": "你叫小明。"
+    },
+    {
+      "role": "user",
+      "content": "我叫什么名字？"
+    },
+    {
+      "role": "assistant",
+      "content": "你叫小明。"
+    },
+    {
+      "role": "user",
+      "content": "我叫小明。3公斤苹果和2公斤香蕉一共多少钱？"
+    },
+    {
+      "role": "assistant",
+      "content": "小明，3公斤苹果和2公斤香蕉一共 **42 元**（苹果 3×10=30 元，香蕉 2×6=12 元）。"
+    },
+    {
+      "role": "user",
+      "content": "我叫什么名字？"
+    },
+    {
+      "role": "assistant",
+      "content": "你叫小明。"
+    },
+    {
+      "role": "user",
+      "content": "我叫小明。3公斤苹果和2公斤香蕉一共多少钱？"
+    },
+    {
+      "role": "assistant",
+      "content": "小明，3公斤苹果和2公斤香蕉一共 **42 元**（苹果 3×10=30 元，香蕉 2×6=12 元）。"
+    },
+    {
+      "role": "user",
+      "content": "我叫什么名字？"
+    },
+    {
+      "role": "assistant",
+      "content": "你叫小明。"
+    },
+    {
+      "role": "user",
+      "content": "我叫小明。3公斤苹果和2公斤香蕉一共多少钱？"
+    },
+    {
+      "role": "assistant",
+      "content": "小明，3公斤苹果和2公斤香蕉一共 **42 元**（苹果 3×10=30 元，香蕉 2×6=12 元）。"
+    }
+  ],
+  "archive": []
+}

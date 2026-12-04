@@ -1,0 +1,46 @@
+# ===== 敏感配置：绝不提交 =====
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+secrets.json
+
+# 保留模板文件，方便别人知道要配什么
+!.env.example
+!.env.sample
+
+# ===== Python 虚拟环境 =====
+.venv/
+venv/
+env/
+ENV/
+pip-wheel-metadata/
+
+# ===== Python 缓存与构建产物 =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ===== 向量库与运行时数据 =====
+storage/
+chroma/
+*.sqlite3
+*.faiss
+
+# ===== 编辑器与系统文件 =====
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ===== 项目特有 =====
+data/uploads/

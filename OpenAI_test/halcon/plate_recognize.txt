@@ -1,0 +1,187 @@
+* =============================================================
+* 车牌摆正与字符识别
+* 严格按作业 PPT「识别步骤」指定的算子组织
+*
+* 环境：Halcon 18.11
+* 用法：复制全部内容到 HDevelop 新建程序，改 read_image 路径，F5 运行
+*
+* 流程对照：
+*   第一步 分割车牌区域：decompose3 / trans_from_rgb / smallest_rectangle2
+*                        gen_rectangle2 / reduce_domain
+*   第二步 摆正车牌    ：orientation_region / area_center /
+*                        vector_angle_to_rigid / affine_trans_image / affine_trans_region
+*   第三步 识别车牌    ：threshold 分割字符 / union1 / invert_image / OCR
+*   第四步 显示车牌    ：set_display_font / disp_message
+* =============================================================
+
+dev_update_off ()
+dev_close_window ()
+
+read_image (Image, 'plate.jpg')
+get_image_size (Image, Width, Height)
+dev_open_window (0, 0, Width / 2, Height / 2, 'black', WindowHandle)
+dev_set_draw ('margin')
+dev_set_line_width (3)
+dev_display (Image)
+
+* =============================================================
+* 第一步：分割车牌区域
+* =============================================================
+* 1.1 转 HSV 颜色空间
+*     蓝牌在 H（色调）通道上集中，配合 S（饱和度）能把灰白色车身排除。
+decompose3 (Image, ImageR, ImageG, ImageB)
+trans_from_rgb (ImageR, ImageG, ImageB, ImageH, ImageS, ImageV, 'hsv')
+
+* 1.2 蓝色区间分割
+*     H 取 130~180 覆盖蓝色，S 下限 100 保证颜色足够纯。
+threshold (ImageH, RegionH, 130, 180)
+threshold (ImageS, RegionS, 100, 255)
+intersection (RegionH, RegionS, BlueRegion)
+
+* 1.3 闭运算 + 连通域
+*     闭运算把字符间隙填平，让车牌连成一整块，避免被字符切碎。
+closing_rectangle1 (BlueRegion, ClosedRegion, 15, 15)
+connection (ClosedRegion, ConnectedRegions)
+
+* 1.4 按面积筛选，取车牌
+select_shape (ConnectedRegions, Candidates, 'area', 'and', 3000, 999999)
+count_obj (Candidates, NumCandidates)
+if (NumCandidates = 0)
+    disp_message (WindowHandle, '未检测到蓝色车牌区域，请调整 H/S 阈值', 'window', 12, 12, 'red', 'true')
+    stop ()
+endif
+
+* 取面积最大的候选作为车牌
+select_shape_std (Candidates, PlateRegion, 'max_area', 70)
+
+* 1.5 计算最小外接矩形并抠图
+smallest_rectangle2 (PlateRegion, PlateRow, PlateCol, PlatePhi, PlateL1, PlateL2)
+
+* 外接矩形略放大，避免把车牌边框切掉
+Pad := 5
+gen_rectangle2 (PlateRect, PlateRow, PlateCol, PlatePhi, PlateL1 + Pad, PlateL2 + Pad)
+reduce_domain (Image, PlateRect, ImageReduced)
+
+* =============================================================
+* 第二步：摆正车牌
+* =============================================================
+* 2.1 求区域旋转角度
+*     orientation_region 返回区域主轴方向，范围可能落在 90~180 度，
+*     需要归一化到 -90~90，否则会转反 180 度。
+orientation_region (PlateRegion, PlateAngle)
+if (PlateAngle > rad(90))
+    PlateAngle := PlateAngle - rad(180)
+endif
+if (PlateAngle < rad(-90))
+    PlateAngle := PlateAngle + rad(180)
+endif
+tuple_deg (PlateAngle, PlateAngleDeg)
+
+* 2.2 求区域中心
+area_center (PlateRegion, PlateArea, CenterRow, CenterCol)
+
+* 2.3 求旋转变换矩阵
+*     起点和终点用同一个中心，只把角度从 PlateAngle 转到 0，
+*     效果就是「绕车牌自身中心原地转正」。
+vector_angle_to_rigid (CenterRow, CenterCol, PlateAngle, CenterRow, CenterCol, 0, HomMat2D)
+
+* 2.4 应用变换：图像和区域都要转，两者必须用同一个矩阵
+affine_trans_image (Image, ImageAligned, HomMat2D, 'constant', 'false')
+affine_trans_region (PlateRect, RectAligned, HomMat2D, 'constant')
+
+* 2.5 按摆正后的区域裁剪出车牌
+smallest_rectangle1 (RectAligned, Row1, Col1, Row2, Col2)
+crop_rectangle1 (ImageAligned, PlateImage, Row1, Col1, Row2, Col2)
+get_image_size (PlateImage, PlateW, PlateH)
+
+* =============================================================
+* 第三步：识别车牌
+* =============================================================
+* 3.1 转灰度并分割字符内容
+*     摆正后光照比较均匀，用全局阈值就够了；若图片明暗不均，
+*     可换成 local_threshold (PlateGray, Region, 'adapted_std_deviation', 'light', 'mask_size', 13)
+rgb1_to_gray (PlateImage, PlateGray)
+threshold (PlateGray, CharRegion, 120, 255)
+connection (CharRegion, CharCandidates)
+
+* 3.2 按高度筛选字符，过滤边框残留和噪点
+*     下限取 0.25 是为了保住偏矮的省份汉字，上限 0.9 排除整块亮区
+select_shape (CharCandidates, Chars, 'height', 'and', PlateH * 0.25, PlateH * 0.9)
+
+* 3.3 从左到右排序，OCR 才会按正确顺序输出
+sort_region (Chars, SortedChars, 'character', 'true', 'column')
+count_obj (SortedChars, CharCount)
+
+* 3.4 union1：把所有独立字符区域合并为同一区域
+union1 (SortedChars, CharUnion)
+
+* 3.5 invert_image：蓝底白字 → 白底黑字
+*     Halcon 的 OCR 分类器期望深色字符配浅色背景，不反转会识别率很低
+invert_image (PlateGray, ImageInvert)
+
+* 3.6 OCR 识别
+*     注意：Industrial_0-9A-Z 分类器只含数字和大写字母，
+*           省份汉字（苏/京/沪…）不在字符集内，识别不出来是正常的。
+read_ocr_class_mlp ('Industrial_0-9A-Z_NoRej.omc', OCRHandle)
+do_ocr_multi_class_mlp (SortedChars, ImageInvert, OCRHandle, Class, Confidence)
+
+* 3.7 拼接识别结果
+PlateNumber := ''
+for Index := 0 to |Class| - 1 by 1
+    PlateNumber := PlateNumber + Class[Index]
+endfor
+
+* =============================================================
+* 第四步：显示车牌
+* =============================================================
+dev_display (Image)
+dev_set_color ('green')
+dev_display (PlateRegion)
+dev_set_color ('yellow')
+dev_display (SortedChars)
+
+set_display_font (WindowHandle, 20, 'mono', 'true', 'false')
+disp_message (WindowHandle, '车牌倾角: ' + PlateAngleDeg$'.2f' + ' 度', 'window', 12, 12, 'black', 'true')
+disp_message (WindowHandle, '识别结果: ' + PlateNumber, 'window', 44, 12, 'black', 'true')
+
+* 单独开窗口显示摆正后的车牌，方便截图写报告
+dev_open_window (0, 0, PlateW, PlateH, 'black', PlateWindow)
+dev_display (PlateImage)
+dev_set_color ('green')
+dev_display (SortedChars)
+set_display_font (PlateWindow, 16, 'mono', 'true', 'false')
+disp_message (PlateWindow, PlateNumber, 'window', 6, 6, 'black', 'true')
+
+clear_ocr_class_mlp (OCRHandle)
+dev_update_on ()
+
+* =============================================================
+* 答辩要点（老师很可能问这几个）
+*
+* Q: 为什么用 trans_from_rgb 转 HSV，不直接在 RGB 上做？
+* A: 蓝色在 RGB 三个通道都会受光照影响，而在 H 通道上只反映颜色本身，
+*    亮度变化影响小，阈值更稳定。
+*
+* Q: orientation_region 得到的角度为什么要归一化？
+* A: 它返回的是区域主轴方向，可能落在 90~180 度区间。
+*    比如车牌倾斜 -5.5 度，它可能返回 174.5 度，两者等价，
+*    但不归一化的话旋转矩阵会转反 180 度。
+*
+* Q: vector_angle_to_rigid 的起点终点为什么用同一个中心？
+* A: 这个算子的作用是把 (Row1,Col1,Angle1) 映射到 (Row2,Col2,Angle2)。
+*    中心和中心相同、角度差为 -Angle1，等价于绕区域自身中心原地转正，
+*    不会产生平移。
+*
+* Q: 为什么图像和区域都要 affine_trans？
+* A: 只转图像的话，原来的区域坐标还是斜的，裁剪会歪。
+*    两者用同一个矩阵转，才能保证区域和图像对齐。
+*
+* Q: union1 和 invert_image 起什么作用？
+* A: union1 把零散的字符区域合并成一个整体区域；
+*    invert_image 把蓝底白字反转成白底黑字，
+*    因为 Halcon OCR 分类器要求深色字在浅色背景上。
+*
+* Q: 为什么省份汉字识别不出来？
+* A: Industrial_0-9A-Z 分类器的字符集只有 0-9 和 A-Z，没有汉字。
+*    要识别中文需要 DeepOCR（Halcon 22.11+）或自训练 OCR 模型。
+* =============================================================

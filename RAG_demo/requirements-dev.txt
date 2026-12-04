@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# 开发期依赖：VS Code 调试器需要解释器里有 debugpy 才能挂断点
+debugpy>=1.8.0
