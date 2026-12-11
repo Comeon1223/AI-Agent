@@ -44,3 +44,4 @@ Thumbs.db
 
 # ===== 项目特有 =====
 data/uploads/
+LangChain_demo/RAG/chroma_db
