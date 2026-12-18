@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>北京南站 → 北京西站 通勤路线规划</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    padding: 20px;
+    color: #2d3748;
+  }
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  .header {
+    text-align: center;
+    color: #fff;
+    padding: 30px 0 24px;
+  }
+  .header h1 { font-size: 24px; font-weight: 700; letter-spacing: 1px; }
+  .header p { margin-top: 8px; font-size: 14px; opacity: 0.85; }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 22px;
+    margin-bottom: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+  }
+  .card h2 {
+    font-size: 16px;
+    color: #4a5568;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h2::before {
+    content: '';
+    width: 4px; height: 16px;
+    background: linear-gradient(180deg,#667eea,#764ba2);
+    border-radius: 2px;
+  }
+  .weather-row {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    text-align: center;
+  }
+  .weather-item .val { font-size: 20px; font-weight: 700; color: #2d3748; }
+  .weather-item .lbl { font-size: 12px; color: #a0aec0; margin-top: 4px; }
+  .weather-item .icon { font-size: 26px; }
+  .route-line {
+    position: relative;
+    padding-left: 34px;
+  }
+  .route-line::before {
+    content: '';
+    position: absolute;
+    left: 11px; top: 12px; bottom: 12px;
+    width: 3px;
+    background: linear-gradient(180deg,#48bb78,#4299e1);
+    border-radius: 2px;
+  }
+  .step { position: relative; padding-bottom: 22px; }
+  .step:last-child { padding-bottom: 0; }
+  .step::before {
+    content: '';
+    position: absolute;
+    left: -30px; top: 3px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid #4299e1;
+    box-shadow: 0 0 0 3px #ebf8ff;
+  }
+  .step.start::before { border-color: #48bb78; box-shadow: 0 0 0 3px #f0fff4; }
+  .step.end::before { border-color: #ed8936; box-shadow: 0 0 0 3px #fffaf0; }
+  .step .place { font-weight: 700; font-size: 15px; color: #2d3748; }
+  .step .desc { font-size: 13px; color: #718096; margin-top: 6px; line-height: 1.6; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 6px;
+    background: #ebf8ff;
+    color: #2b6cb0;
+    vertical-align: middle;
+  }
+  .badge.subway { background: #e6fffa; color: #2c7a7b; }
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .info-box {
+    background: #f7fafc;
+    border-radius: 12px;
+    padding: 14px 10px;
+    text-align: center;
+  }
+  .info-box .num { font-size: 18px; font-weight: 700; color: #4c51bf; }
+  .info-box .lab { font-size: 12px; color: #a0aec0; margin-top: 4px; }
+  .tip {
+    background: #fffaf0;
+    border-left: 4px solid #ed8936;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13px;
+    color: #744210;
+    line-height: 1.7;
+  }
+  .btn {
+    display: block;
+    text-align: center;
+    background: linear-gradient(135deg,#667eea,#764ba2);
+    color: #fff;
+    text-decoration: none;
+    padding: 15px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    box-shadow: 0 6px 18px rgba(102,126,234,0.4);
+    transition: transform 0.15s ease;
+  }
+  .btn:active { transform: scale(0.97); }
+  .footer { text-align: center; color: rgba(255,255,255,0.75); font-size: 12px; padding: 10px 0 20px; }
+  ul.stops { list-style: none; font-size: 13px; color: #718096; line-height: 1.9; }
+  ul.stops li::before { content: '· '; color: #4299e1; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <h1>🚇 北京南站 → 北京西站</h1>
+    <p>明天上午 10:00 出发 · 地铁出行方案</p>
+  </div>
+
+  <!-- 天气 -->
+  <div class="card">
+    <h2>明日天气（北京）</h2>
+    <div class="weather-row">
+      <div class="weather-item">
+        <div class="icon">☀️</div>
+        <div class="lbl">天气</div>
+      </div>
+      <div class="weather-item">
+        <div class="val">-1℃</div>
+        <div class="lbl">白天最高</div>
+      </div>
+      <div class="weather-item">
+        <div class="val">-9℃</div>
+        <div class="lbl">夜间最低</div>
+      </div>
+      <div class="weather-item">
+        <div class="val">北风 1-3级</div>
+        <div class="lbl">风力</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 路线概览 -->
+  <div class="card">
+    <h2>推荐路线概览</h2>
+    <div class="info-grid">
+      <div class="info-box">
+        <div class="num">约 38 分钟</div>
+        <div class="lab">总耗时</div>
+      </div>
+      <div class="info-box">
+        <div class="num">7.8 km</div>
+        <div class="lab">总里程</div>
+      </div>
+      <div class="info-box">
+        <div class="num">2 次</div>
+        <div class="lab">换乘</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 详细路线 -->
+  <div class="card">
+    <h2>详细行程</h2>
+    <div class="route-line">
+      <div class="step start">
+        <div class="place">北京南站 <span class="badge">起点</span></div>
+        <div class="desc">从 D 西入口进站，沿南站幸福路步行约 549 米，进入北京南站地铁站。</div>
+      </div>
+      <div class="step">
+        <div class="place">地铁 4 号线大兴线 <span class="badge subway">2 站</span></div>
+        <div class="desc">北京南站 → 菜市口（途经陶然亭），约 6 分钟。</div>
+        <ul class="stops">
+          <li>北京南站 上车</li>
+          <li>陶然亭</li>
+          <li>菜市口 下车</li>
+        </ul>
+      </div>
+      <div class="step">
+        <div class="place">站内换乘 <span class="badge">步行约 200 米</span></div>
+        <div class="desc">在菜市口站换乘地铁 7 号线（往北京西站方向）。</div>
+      </div>
+      <div class="step">
+        <div class="place">地铁 7 号线 <span class="badge subway">4 站</span></div>
+        <div class="desc">菜市口 → 北京西站（途经广安门内、达官营、湾子），约 13 分钟。</div>
+        <ul class="stops">
+          <li>菜市口 上车</li>
+          <li>广安门内</li>
+          <li>达官营</li>
+          <li>湾子</li>
+          <li>北京西站 下车</li>
+        </ul>
+      </div>
+      <div class="step end">
+        <div class="place">北京西站 <span class="badge">终点</span></div>
+        <div class="desc">从北出口出站，步行约 163 米到达北京西站进站口。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 出行提示 -->
+  <div class="card">
+    <h2>出行提示</h2>
+    <div class="tip">
+      🌡️ 明日白天最高气温仅 -1℃，早晚温差大，请注意保暖，建议穿戴厚外套、围巾与手套。
+      北风 1-3 级，天气晴好，出行条件良好。建议提前 15 分钟出门，为安检与步行留出充足时间。
+    </div>
+  </div>
+
+  <!-- 高德行程 -->
+  <div class="card">
+    <h2>在 高德地图 中查看并导航</h2>
+    <a class="btn" href="amapuri://workInAmap/createWithToken?polymericId=mcp_1f5f1117127e4f30ae4a720b4eeeb9ab&amp;from=MCP">
+      📍 打开高德 APP 查看完整行程
+    </a>
+  </div>
+
+  <div class="footer">数据来源：高德地图 · MCP 服务</div>
+</div>
+</body>
+</html>

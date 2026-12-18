@@ -1,0 +1,52 @@
+@startuml 个人智能体_用例图
+title 个人智能体系统 — 用例图
+
+left to right direction
+skinparam usecaseFontSize 12
+
+actor "普通用户" as User
+actor "开发者" as Dev
+actor "MCP 服务" as MCPServer
+
+rectangle "个人智能体系统" {
+  usecase "提出任务请求" as UC_Submit
+  usecase "简单任务处理\n(LangChain)" as UC_Simple
+  usecase "复杂任务处理\n(LangGraph)" as UC_Complex
+  usecase "自定义工作流" as UC_Workflow
+  usecase "知识库入库与检索" as UC_KB
+  usecase "调用 MCP 工具" as UC_MCP
+  usecase "流式查看回答\n(SSE)" as UC_Stream
+  usecase "配置 MCP 传输" as UC_Transport
+  usecase "注册自定义工具" as UC_Register
+}
+
+User --> UC_Submit
+User --> UC_Stream
+
+UC_Submit ..> UC_Simple : <<include>>
+UC_Submit ..> UC_Complex : <<include>>
+UC_Simple ..> UC_KB : <<include>>
+UC_Simple ..> UC_MCP : <<include>>
+UC_Complex ..> UC_Workflow : <<extend>>
+UC_Complex ..> UC_KB : <<include>>
+UC_Complex ..> UC_MCP : <<include>>
+UC_Stream ..> UC_Complex : <<include>>
+
+Dev --> UC_Transport
+Dev --> UC_Register
+UC_Register ..> UC_MCP : <<include>>
+
+UC_MCP --> MCPServer
+
+note right of UC_MCP
+  统一 MCPClient 封装：
+  stdio / SSE / Streamable HTTP
+  简单任务与复杂任务共用
+end note
+
+note bottom of UC_Workflow
+  节点/分支/并行
+  工具可作为节点复用
+end note
+
+@enduml

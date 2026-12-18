@@ -1,0 +1,323 @@
+@startuml 个人智能体_类图
+title 个人智能体系统 — 类图
+
+' ============ API 层（FastAPI）============
+class "ChatController\n聊天控制器" as ChatController {
+  +chat_stream(req: ChatRequest): StreamingResponse
+  +chat(req: ChatRequest): AgentResult
+  -sse_encode(chunk: StreamChunk): str
+}
+
+class "ChatRequest\n聊天请求" as ChatRequest {
+  +message: str
+  +session_id: str
+  +stream: bool
+}
+
+' ============ 统一入口 ============
+class "AgentRouter\n智能体路由器" as AgentRouter {
+  +route(request: UserRequest): BaseAgent
+  -isComplex(request: UserRequest): bool
+}
+
+class "UserRequest\n用户请求" as UserRequest {
+  +content: str
+  +complexity: Complexity
+  +session_id: str
+}
+
+enum "Complexity\n任务复杂度" as Complexity {
+  SIMPLE
+  COMPLEX
+}
+
+' ============ 流式数据契约 ============
+enum "ChunkType\n数据块类型" as ChunkType {
+  TOKEN
+  TOOL_CALL
+  TOOL_RESULT
+  CITATION
+  DONE
+  ERROR
+}
+
+class "StreamChunk\n流式数据块" as StreamChunk {
+  +type: ChunkType
+  +content: str
+  +metadata: dict
+  +from_langchain(chunk): StreamChunk
+}
+
+' ============ Agent 抽象 ============
+abstract class "BaseAgent\n智能体基类" as BaseAgent {
+  <<abstract>>
+  +invoke(request: UserRequest): AgentResult
+  +stream(request: UserRequest): Iterator[StreamChunk]
+  +ainvoke(request: UserRequest): AgentResult
+  +astream(request: UserRequest): AsyncIterator[StreamChunk]
+}
+
+class "SimpleAgent\n简单任务智能体" as SimpleAgent {
+  -model: ChatModel
+  -tools: List[BaseTool]
+  -knowledge: KnowledgeBase
+  -middlewares: List[Middleware]
+  +create_agent(): CompiledGraph
+}
+
+class "WorkflowAgent\n工作流智能体" as WorkflowAgent {
+  -graph: StateGraph
+  -checkpointer: BaseCheckpointer
+  -store: BaseStore
+  +add_node(name, fn): void
+  +add_conditional_edge(from, router): void
+  +compile(): CompiledGraph
+}
+
+' ============ 多智能体 ============
+class "SupervisorAgent\n主管智能体" as SupervisorAgent {
+  -supervisor_llm: ChatModel
+  -workers: List[BaseAgent]
+  -max_workers: int = 5
+  +route(task): str
+  +add_worker(agent): void
+}
+
+enum "MultiAgentMode\n多智能体模式" as MultiAgentMode {
+  SUPERVISOR
+  HIERARCHICAL
+  SWARM
+  NETWORK
+}
+
+class "HandoffTool\n移交工具" as HandoffTool {
+  +target_agent: str
+  +description: str
+}
+
+class "AgentResult\n智能体结果" as AgentResult {
+  +answer: str
+  +sources: List[str]
+  +messages: List[Message]
+}
+
+enum "CallMode\n调用模式" as CallMode {
+  INVOKE
+  STREAM
+  AINVOKE
+  ASTREAM
+}
+
+' ============ 模型层 ============
+interface "ChatModel\n聊天模型接口" as ChatModel {
+  +invoke(messages): AIMessage
+  +stream(messages)
+}
+
+class "InitChatModel\n模型工厂" as InitChatModel {
+  +from_provider(provider: str): ChatModel
+}
+
+' ============ 知识库 ============
+class "KnowledgeBase\n知识库" as KnowledgeBase {
+  -loader: BaseLoader
+  -splitter: BaseSplitter
+  -embedding: BaseEmbedding
+  -store: VectorStore
+  +ingest(paths): int
+  +search(query, top_k): List[Chunk]
+}
+
+interface "BaseEmbedding\n向量化接口" as BaseEmbedding {
+  +embed_documents(texts): List[List[float]]
+  +embed_query(text): List[float]
+  +dimension: int
+}
+
+interface "VectorStore\n向量库接口" as VectorStore {
+  +add(chunks): int
+  +search(vector, top_k): List[SearchHit]
+  +reset(): void
+}
+
+class "ChromaStore\nChroma实现" as ChromaStore {
+  -collection: str
+  -distance: str
+}
+
+' ============ 工具与 MCP ============
+class "ToolRegistry\n工具注册表" as ToolRegistry {
+  -tools: Dict[str, BaseTool]
+  +register(tool): void
+  +get_all(): List[BaseTool]
+  +as_graph_nodes(): Dict[str, Callable]
+}
+
+class "MCPClient\nMCP客户端" as MCPClient {
+  -transport: MCPTransport
+  -session_id: str
+  +connect(config): void
+  +list_tools(): List[ToolDef]
+  +call_tool(name, args): ToolResult
+}
+
+interface "MCPTransport\nMCP传输接口" as MCPTransport {
+  +send(message): Response
+  +close(): void
+}
+
+class "StdioTransport\n标准IO传输" as StdioTransport {
+  -process: subprocess
+}
+
+class "SseTransport\nSSE传输" as SseTransport {
+  -endpoint: str
+  -stream: Response
+}
+
+class "StreamableHttpTransport\n流式HTTP传输" as StreamableHttpTransport {
+  -endpoint: str
+  -session_id: str
+}
+
+class "ToolResult\n工具结果" as ToolResult {
+  +content: str
+  +is_error: bool
+}
+
+' ============ 中间件 ============
+abstract class "AgentMiddleware\n中间件基类" as AgentMiddleware {
+  <<abstract>>
+  +before_model(state, runtime): dict
+  +after_model(state, runtime): dict
+}
+
+class "SummarizationMiddleware\n摘要中间件" as SummarizationMiddleware {
+  +trigger: ContextSize
+}
+class "HumanInTheLoopMiddleware\n人在回路中间件" as HumanInTheLoopMiddleware {
+  +interrupt_on: Dict
+}
+class "RetryMiddleware\n重试中间件" as RetryMiddleware {
+  +max_retries: int
+}
+
+' ============ 工作流节点 ============
+class "WorkflowNode\n工作流节点基类" as WorkflowNode {
+  +name: str
+  +execute(state): dict
+}
+
+class "ToolNode\n工具节点" as ToolNode {
+  +tool_name: str
+}
+
+class "AgentNode\n智能体节点" as AgentNode {
+  +agent: BaseAgent
+  +execute(state): dict
+  +astream(state): AsyncIterator[StreamChunk]
+}
+
+class "SubgraphNode\n子图节点" as SubgraphNode {
+  +graph: CompiledGraph
+  +execute(state): dict
+}
+
+' ============ 关系 ============
+ChatController --> ChatRequest : receives
+ChatController --> AgentRouter : calls
+ChatController --> StreamChunk : encodes as SSE
+ChatController ..> CallMode : selects
+
+AgentRouter --> UserRequest : routes
+AgentRouter --> BaseAgent : creates
+AgentRouter ..> Complexity : uses
+
+BaseAgent <|-- SimpleAgent
+BaseAgent <|-- WorkflowAgent
+BaseAgent <|-- SupervisorAgent
+BaseAgent --> AgentResult : returns
+BaseAgent --> StreamChunk : yields
+StreamChunk --> ChunkType : typed as
+
+AgentRouter ..> MultiAgentMode : may use
+SupervisorAgent --> BaseAgent : dispatches to
+SupervisorAgent --> ChatModel : routes via LLM
+SupervisorAgent --> HandoffTool : optional handoff
+SupervisorAgent ..> MultiAgentMode : implements
+
+SimpleAgent --> ChatModel : uses
+SimpleAgent --> KnowledgeBase : uses
+SimpleAgent --> ToolRegistry : uses
+SimpleAgent --> AgentMiddleware : uses
+
+WorkflowAgent --> WorkflowNode : contains
+WorkflowAgent --> BaseCheckpointer : persists
+WorkflowAgent --> BaseStore : memory
+WorkflowAgent --> KnowledgeBase : 检索节点/工具
+WorkflowAgent --> ToolNode : uses
+WorkflowAgent --> AgentMiddleware : uses
+
+ChatModel <|.. InitChatModel
+
+KnowledgeBase --> BaseSplitter : uses
+KnowledgeBase --> BaseEmbedding : uses
+KnowledgeBase --> VectorStore : uses
+VectorStore <|.. ChromaStore
+
+ToolRegistry --> BaseTool : manages
+ToolRegistry ..> ToolNode : converts to
+MCPClient --> MCPTransport : uses
+MCPClient --> ToolResult : returns
+
+MCPTransport <|.. StdioTransport
+MCPTransport <|.. SseTransport
+MCPTransport <|.. StreamableHttpTransport
+
+AgentMiddleware <|-- SummarizationMiddleware
+AgentMiddleware <|-- HumanInTheLoopMiddleware
+AgentMiddleware <|-- RetryMiddleware
+
+WorkflowNode <|-- ToolNode
+WorkflowNode <|-- AgentNode
+WorkflowNode <|-- SubgraphNode
+ToolNode --> MCPClient : calls
+AgentNode --> BaseAgent : wraps
+AgentNode --> StreamChunk : yields
+SubgraphNode --> CompiledGraph : wraps
+
+note right of ToolRegistry
+  <<关键复用>>
+  同一份工具：
+  - as_langchain_tools() → 简单任务
+  - as_graph_nodes()    → 复杂任务节点
+end note
+
+note right of KnowledgeBase
+  <<两种接入方式>>
+  A: 固定检索节点 → state["context"]
+  B: @tool 工具 → 模型自己决定查不查
+  两种方式共享同一个 KnowledgeBase 实例
+end note
+
+note bottom of MCPTransport
+  三种实现同一接口，
+  配置切换，上层无感
+end note
+
+note bottom of AgentNode
+  <<多智能体扩展点>>
+  节点本身是一个完整 Agent（子图）
+  - AgentNode：包装 BaseAgent
+  - SubgraphNode：包装 CompiledGraph
+  主图的节点 = 子 Agent，天然支持多智能体
+end note
+
+note right of SupervisorAgent
+  <<推荐先做这个>>
+  中心调度 2~5 个子 Agent
+  Hierarchical = 主管的递归嵌套
+  Swarm = 用 HandoffTool 移交控制权
+end note
+
+@enduml

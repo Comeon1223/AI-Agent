@@ -1,0 +1,81 @@
+@startuml 个人智能体_时序图
+title 个人智能体系统 — 时序图（FastAPI + SSE 流式）
+
+actor 用户 as U
+participant "ChatController\n聊天控制器" as API
+participant "AgentRouter" as Router
+participant "WorkflowAgent" as WF
+participant "Checkpointer" as CP
+participant "MCPClient" as MCP
+participant "MCP服务端" as Server
+participant "ChatModel" as LLM
+
+== 阶段一：请求进入 ==
+U -> API : POST /api/chat/stream
+API -> API : 解析 ChatRequest
+API -> Router : route(UserRequest)
+Router -> Router : isComplex() 判断
+Router -->> API : 返回 WorkflowAgent
+
+== 阶段二：建立 SSE 响应 ==
+API -> WF : astream(request)
+activate WF
+note right of API
+  StreamingResponse
+  media_type="text/event-stream"
+  X-Accel-Buffering: no
+end note
+
+== 阶段三：图执行（异步流式）==
+WF -> CP : 读取 thread_id 的 history
+CP -->> WF : 返回历史状态
+
+WF -> LLM : astream(分析 prompt)
+loop 每个 token
+    LLM -->> WF : token
+    WF -->> API : StreamChunk(TOKEN)
+    API -->> U : data: {...}\n\n
+end
+
+WF -> MCP : call_tool(name, args)
+MCP -> MCP : transport.send(JSON-RPC)
+
+alt stdio
+    MCP -> Server : 写 stdin
+    Server -->> MCP : 读 stdout
+else SSE
+    MCP -> Server : POST /message + GET /sse
+    Server -->> MCP : SSE 推送
+else Streamable HTTP
+    MCP -> Server : POST /mcp
+    Server -->> MCP : JSON 或 SSE 流
+end
+
+MCP -->> WF : ToolResult
+WF -->> API : StreamChunk(TOOL_RESULT)
+API -->> U : data: {...}\n\n
+
+WF -> WF : 条件边 → 分支/并行
+WF -> CP : 保存 checkpoint
+WF -->> API : StreamChunk(DONE)
+deactivate WF
+API -->> U : data: {"type":"done"}\n\n
+
+== 阶段四：非流式路径（可选）==
+U -> API : POST /api/chat (stream=false)
+API -> Router : route()
+API -> WF : ainvoke(request)
+WF -->> API : AgentResult
+API -->> U : JSON 一次性返回
+
+note over API,U
+  前端用 fetch + ReadableStream 消费
+  不用 EventSource（它只支持 GET）
+end note
+
+note over WF,CP
+  流式输出与检查点正交：
+  不管流不流，每个节点后都持久化
+end note
+
+@enduml

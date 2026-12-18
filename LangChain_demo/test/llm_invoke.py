@@ -507,10 +507,12 @@ from langchain.chat_models import init_chat_model
 # 说明：deepseek-reasoner是DeepSeek的专用推理模型
 # 特点：先思考再回答，适合复杂问题
 # =============================================================================
+import os  # 密钥只从环境变量 / LangChain_demo/.env（由 init_llm 加载）读取，禁止硬编码
+
 reasoner_llm = init_chat_model(
     model="deepseek-reasoner",              # 推理专用模型
     model_provider="deepseek",
-    api_key="sk-2c993b7f23f64e778a77d21413d5676c",
+    api_key=os.getenv("RAG_LLM_API_KEY") or os.getenv("DEEPSEEK_API_KEY") or os.getenv("OPENAI_API_KEY"),
     base_url="https://api.deepseek.com/v1",
 )
 
